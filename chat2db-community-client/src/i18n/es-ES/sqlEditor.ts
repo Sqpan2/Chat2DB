@@ -1,4 +1,6 @@
 export default {
+  'sqlEditor.warning.executionChanged': 'El SQL o la conexión ha cambiado. Se canceló la ejecución; vuelva a ejecutarlo.',
+  'sqlEditor.warning.executionParseFailed': 'No se pudo analizar el SQL actual. No se ejecutó nada; revise la sentencia y vuelva a intentarlo.',
   'sqlEditor.text.keyword': 'Palabra clave',
   'sqlEditor.text.function': 'Función',
   'sqlEditor.text.tableName': 'Nombre de tabla',

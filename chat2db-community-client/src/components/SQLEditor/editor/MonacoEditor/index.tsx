@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState, forwardRef, useImperativeHandle, useCallback } from 'react';
+import { useRef, useEffect, useState, forwardRef, useImperativeHandle, useCallback, useMemo } from 'react';
 import * as monaco from 'monaco-editor';
 import { useGlobalStore } from '@/store/global';
 import { debounce } from 'lodash';
@@ -138,6 +138,19 @@ const MonacoSQLEditor = forwardRef<MonacoEditorRef, MonacoSQLEditorProps>(
     const editorRef = useRef<HTMLDivElement>(null);
     /** Editor instance. */
     const editorInstanceRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
+    const onChangeRef = useRef(onChange);
+    onChangeRef.current = onChange;
+    /** Preserve pending content notifications when event listeners are rebound. */
+    const handleValueChange = useMemo(
+      () =>
+        debounce((changePosition?: monaco.Position | null, changeRange?: monaco.IRange | null) => {
+          const editor = editorInstanceRef.current;
+          if (!editor) return;
+
+          onChangeRef.current?.(editor.getValue(), editor, changePosition, changeRange);
+        }, 300),
+      [],
+    );
     /** Decorations. */
     const decorationCollectionRef = useRef<monaco.editor.IEditorDecorationsCollection | null>(null);
     const contentDiffDecorationCollectionRef = useRef<monaco.editor.IEditorDecorationsCollection | null>(null);
@@ -300,6 +313,7 @@ const MonacoSQLEditor = forwardRef<MonacoEditorRef, MonacoSQLEditorProps>(
       onMount?.(editorInstanceRef.current);
 
       return () => {
+        handleValueChange.cancel();
         if (contentDiffRefreshFrameRef.current !== null) {
           window.cancelAnimationFrame(contentDiffRefreshFrameRef.current);
           contentDiffRefreshFrameRef.current = null;
@@ -732,18 +746,6 @@ const MonacoSQLEditor = forwardRef<MonacoEditorRef, MonacoSQLEditorProps>(
       onCursorChange?.(editorInstanceRef.current);
     }, [onCursorChange]);
 
-    const handleValueChange = useCallback(
-      debounce((changePosition?: monaco.Position | null, changeRange?: monaco.IRange | null) => {
-        if (!editorInstanceRef.current) return;
-
-        const newValue = editorInstanceRef.current?.getValue() || '';
-
-        onChange?.(newValue, editorInstanceRef.current, changePosition, changeRange);
-      }, 300),
-      [onChange],
-    );
-
-    // Listen to the editor.
     // Listen to the editor.
     useEffect(() => {
       if (!isEditorReady || !editorInstanceRef.current) return;
@@ -826,7 +828,6 @@ const MonacoSQLEditor = forwardRef<MonacoEditorRef, MonacoSQLEditorProps>(
       const layoutDisposer = editor.onDidLayoutChange(() => updateContentDiffGutterMarkers());
 
       return () => {
-        handleValueChange.cancel();
         punctuationKeyDownDisposer.dispose();
         didChangeModelContentDisposer.dispose();
         didChangeCursorPositionDisposer.dispose();

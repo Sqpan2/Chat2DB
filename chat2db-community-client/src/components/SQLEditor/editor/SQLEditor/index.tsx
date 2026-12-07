@@ -60,9 +60,17 @@ import {
 } from '@/constants/shortcut';
 import { useStyles } from './style';
 import LocalFileEncodingSelect from '@/components/LocalFileEncodingSelect';
+import { staticMessage } from '@chat2db/ui';
 
 const INSERT_VALUE_HINT_ACTION_ID = 'chat2db-insert-value-hints';
 const EDITOR_ESCAPE_KEY_CODE = 'Escape';
+
+/** Match the connection and console that a parser request was created for. */
+const isSameSqlParserContext = (expected: IBoundInfo, current: IBoundInfo) =>
+  expected.dataSourceId === current.dataSourceId &&
+  expected.databaseName === current.databaseName &&
+  expected.schemaName === current.schemaName &&
+  expected.consoleId === current.consoleId;
 
 export interface SQLEditorProps {
   /** Editor ID. */
@@ -182,6 +190,10 @@ const SQLEditor = forwardRef<SQLEditorRef, SQLEditorProps>(
     const editorSurfaceRef = useRef<HTMLDivElement | null>(null);
     const cursorPositionRef = useRef<HTMLSpanElement | null>(null);
     const sqlStatementListRef = useRef<SqlStatement[]>([]);
+    const sqlParserRequestIdRef = useRef(0);
+    const executeButtonRequestIdRef = useRef(0);
+    const editorContextRef = useRef({ dbInfo, active, readOnly, action });
+    editorContextRef.current = { dbInfo, active, readOnly, action };
     const markMessageListRef = useRef<MarkMessage[]>([]);
     const tableDDLTriggerMode = useGlobalStore((s) => getTableDDLTriggerMode(s.editorSettings));
     const shortcutOverrides = useGlobalStore((s) => s.shortcutOverrides);
@@ -286,6 +298,8 @@ const SQLEditor = forwardRef<SQLEditorRef, SQLEditorProps>(
 
     useEffect(() => {
       return () => {
+        sqlParserRequestIdRef.current += 1;
+        executeButtonRequestIdRef.current += 1;
         safelyDisposeEditorResource(() => decorationCollectionRef.current?.clear());
         decorationCollectionRef.current = null;
         safelyDisposeEditorResource(() => sqlValueTypeHintCollectionRef.current?.clear());
@@ -364,12 +378,18 @@ const SQLEditor = forwardRef<SQLEditorRef, SQLEditorProps>(
     }, [active]);
 
     useEffect(() => {
-      if (sqlTemp) {
-        handleSQLParser(sqlTemp);
-      }
+      handleSQLParser(sqlTemp);
     }, [sqlTemp, dbInfo]);
 
+    /** Commit parser results only while their editor text and connection remain current. */
     const handleSQLParserRightNow = async (sql: string, _dbInfo: IBoundInfo, isQuick: boolean = false) => {
+      const editor = getInstance();
+      const model = editor?.getModel();
+      if (!model || model.getValue() !== sql || !isSameSqlParserContext(_dbInfo, editorContextRef.current.dbInfo)) {
+        return;
+      }
+      const requestId = ++sqlParserRequestIdRef.current;
+      const modelVersionId = model.getVersionId();
       const { dataSourceId, databaseName, schemaName } = _dbInfo;
       if (!dataSourceId) return;
       if (!sql) {
@@ -394,6 +414,14 @@ const SQLEditor = forwardRef<SQLEditorRef, SQLEditorProps>(
         databaseName,
         schemaName,
       });
+      if (
+        requestId !== sqlParserRequestIdRef.current ||
+        getInstance()?.getModel() !== model ||
+        model.getVersionId() !== modelVersionId ||
+        !isSameSqlParserContext(_dbInfo, editorContextRef.current.dbInfo)
+      ) {
+        return;
+      }
       const { sqlStatementList, markMessageList } = parser || {};
       const nextSqlStatementList = sqlStatementList || [];
       const nextMarkMessageList = markMessageList || [];
@@ -401,9 +429,9 @@ const SQLEditor = forwardRef<SQLEditorRef, SQLEditorProps>(
       markMessageListRef.current = nextMarkMessageList;
 
       if (completionProvider.current) {
-        const editor = getInstance();
-        if (!editor) return '';
-        const position = editor.getPosition();
+        const currentEditor = getInstance();
+        if (!currentEditor) return '';
+        const position = currentEditor.getPosition();
         if (!position) return '';
         const curStatement = findSqlStatement(position, nextSqlStatementList);
 
@@ -509,7 +537,7 @@ const SQLEditor = forwardRef<SQLEditorRef, SQLEditorProps>(
       if (e.target.type === monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN) {
         const target = e.target.element;
         if (target instanceof HTMLDivElement && target.classList.contains('execute-button-glyph')) {
-          handleClickExecuteButton();
+          void handleClickExecuteButton(e.target.position);
         }
         return;
       }
@@ -924,33 +952,77 @@ const SQLEditor = forwardRef<SQLEditorRef, SQLEditorProps>(
       [],
     );
 
-    const handleClickExecuteButton = async () => {
+    /** Resolve gutter execution from a fresh snapshot without replacing editor hint caches. */
+    const handleClickExecuteButton = async (clickedPosition?: monaco.IPosition | null) => {
       if (readOnly) {
         return;
       }
       const editor = getInstance();
-      if (!editor) return;
+      const model = editor?.getModel();
+      if (!editor || !model || !dbInfo.dataSourceId) return;
 
-      const position = editor.getPosition();
-      if (!position) return;
+      const cursor = editor.getPosition();
+      const targetPosition = clickedPosition?.lineNumber === cursor?.lineNumber ? cursor : clickedPosition || cursor;
+      if (!targetPosition) return;
+      const position = new monaco.Position(targetPosition.lineNumber, targetPosition.column);
 
-      // Reuse the full parser results (sqlStatementListRef) instead of re-parsing
-      // with the quick parser here: overwriting the list with quick-parser output
-      // (which can be null for large/complex SQL) both breaks this lookup and
-      // permanently disables the execute-button decorations afterwards.
-      const currentStatement = (sqlStatementListRef.current || []).find(
-        (stmt) => position?.lineNumber >= stmt.sqlStartRowNum && position?.lineNumber <= stmt.sqlEndRowNum,
-      );
+      const requestId = ++executeButtonRequestIdRef.current;
+      const sql = model.getValue();
+      const modelVersionId = model.getVersionId();
+      const parserParams = {
+        consoleId: dbInfo.consoleId!,
+        dataSourceId: dbInfo.dataSourceId,
+        databaseName: dbInfo.databaseName,
+        schemaName: dbInfo.schemaName,
+        sql,
+      };
 
-      if (currentStatement?.sql) {
-        // Execute the located SQL statement directly.
-        action(SQLOptType.EXECUTE_SINGLE_SQL, currentStatement.sql);
-        return;
+      /** Cancel superseded clicks, disposed editors, and edits made while parsing. */
+      const validateExecutionSnapshot = () => {
+        const context = editorContextRef.current;
+        if (
+          requestId !== executeButtonRequestIdRef.current ||
+          getInstance() !== editor ||
+          editor.getModel() !== model ||
+          context.active === false
+        ) {
+          return false;
+        }
+        if (
+          model.getVersionId() !== modelVersionId ||
+          !isSameSqlParserContext(dbInfo, context.dbInfo) ||
+          context.readOnly
+        ) {
+          staticMessage.warning(i18n('sqlEditor.warning.executionChanged'));
+          return false;
+        }
+        return true;
+      };
+
+      /** Prefer the cursor's statement, then the statement starting beside the clicked glyph. */
+      const findExecutionStatement = (statements: SqlStatement[] = []) =>
+        findSqlStatement(position, statements) ||
+        statements.find((statement) => statement.sqlStartRowNum === position.lineNumber);
+
+      try {
+        const quickParser = await SQLParserService.queryQuickSQLParser(parserParams);
+        if (!validateExecutionSnapshot()) return;
+        let statement = findExecutionStatement(quickParser?.sqlStatementList);
+        if (!statement?.sql || statement.statementType !== StatementValidTypeEnum.VALID) {
+          const fullParser = await SQLParserService.querySQLParser(parserParams);
+          if (!validateExecutionSnapshot()) return;
+          statement = findExecutionStatement(fullParser?.sqlStatementList);
+        }
+        if (!statement?.sql || statement.statementType !== StatementValidTypeEnum.VALID) {
+          staticMessage.warning(i18n('sqlEditor.warning.executionParseFailed'));
+          return;
+        }
+        editorContextRef.current.action(SQLOptType.EXECUTE_SINGLE_SQL, { sql: statement.sql });
+      } catch {
+        if (validateExecutionSnapshot()) {
+          staticMessage.warning(i18n('sqlEditor.warning.executionParseFailed'));
+        }
       }
-
-      // Fallback: let the downstream handler resolve SQL from the current
-      // selection / cursor position so the click is never a dead no-op.
-      action(SQLOptType.EXECUTE_SINGLE_SQL);
     };
 
     const handleHover = useCallback(

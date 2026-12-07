@@ -7,6 +7,8 @@ export default {
   'sqlEditor.text.viewName': 'ViewName',
   'sqlEditor.text.fieldName': 'FieldName',
   'sqlEditor.hint.insertValueParameter': 'Parameter hints',
+  'sqlEditor.warning.executionChanged': 'SQL or connection changed. Execution was cancelled; run it again.',
+  'sqlEditor.warning.executionParseFailed': 'Could not parse the current SQL. Nothing was executed; check the statement and retry.',
   'sqlEditor.warning.insertValueMismatch': 'INSERT value count mismatch',
   'sqlEditor.warning.insertValueCountMismatch': 'INSERT value count mismatch: expected {1}, got {2}',
 };

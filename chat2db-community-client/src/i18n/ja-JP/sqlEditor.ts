@@ -1,4 +1,6 @@
 export default {
+  'sqlEditor.warning.executionChanged': 'SQL または接続が変更されました。実行を中止しました。再度実行してください。',
+  'sqlEditor.warning.executionParseFailed': '現在の SQL を解析できませんでした。実行していません。文を確認して再試行してください。',
   'sqlEditor.text.keyword': 'キーワード',
   'sqlEditor.text.function': '関数',
   'sqlEditor.text.tableName': 'テーブル名',
