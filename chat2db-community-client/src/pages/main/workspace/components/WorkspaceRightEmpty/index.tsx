@@ -7,6 +7,7 @@ import classnames from 'classnames';
 import { osNow } from '@/utils';
 import { useGlobalStore } from '@/store/global';
 import { IframeType } from '@/constants';
+import { getEffectiveShortcutConfig, ShortcutAction } from '@/constants/shortcut';
 import { IconfontSvg } from '@chat2db/ui';
 
 interface IProps {
@@ -27,11 +28,7 @@ const keyboardKey = (function () {
   };
 })();
 
-const shortcutsList = [
-  {
-    title: i18n('common.text.executeSelectedSQL'),
-    keys: [keyboardKey.command, 'R'],
-  },
+const otherShortcuts = [
   {
     title: i18n('common.text.saveConsole'),
     keys: [keyboardKey.command, 'S'],
@@ -53,10 +50,11 @@ const shortcutsList = [
 export default memo<IProps>((props) => {
   const { className, slot } = props;
   const { styles } = useStyles();
-  const { isEmbedIframe, dismissed, setWorkspaceAiIntroDismissed } = useGlobalStore((state) => ({
+  const { isEmbedIframe, dismissed, setWorkspaceAiIntroDismissed, shortcutOverrides } = useGlobalStore((state) => ({
     isEmbedIframe: state.isEmbedIframe,
     dismissed: state.workspaceAiIntroDismissed,
     setWorkspaceAiIntroDismissed: state.setWorkspaceAiIntroDismissed,
+    shortcutOverrides: state.shortcutOverrides,
   }));
 
   if (isEmbedIframe === IframeType.ZOER) {
@@ -105,6 +103,11 @@ export default memo<IProps>((props) => {
       </div>
     );
   }
+
+  const { binding } = getEffectiveShortcutConfig(ShortcutAction.SqlExecuteAtCursor, shortcutOverrides);
+  const shortcutsList = binding
+    ? [{ title: i18n('setting.shortcut.sqlExecuteAtCursor'), keys: binding.split(' + ') }, ...otherShortcuts]
+    : otherShortcuts;
 
   return (
     <div className={classnames(styles.box, className)}>
