@@ -2,6 +2,7 @@ import { memo, useState, useRef, useMemo } from 'react';
 import Pagination from '@/components/Pagination';
 import i18n from '@/i18n';
 import { IconButton } from '@chat2db/ui';
+import { Checkbox } from 'antd';
 import ExportBar from '../ExportBar';
 import { useStyles } from './style';
 import { IChartItem, IManageResultData, IResultConfig } from '@/typings';
@@ -13,6 +14,7 @@ import EditorChartModal, { EditChartModalRef } from '@/blocks/BI/ChartCardBox/Ed
 import DingChartModal, { DingChartModalRef } from '@/blocks/BI/ChartCardBox/DingChartModal';
 import ChartNoAxesCombined from '@/components/LucideIcons/ChartNoAxesCombined';
 import { useZoerStore } from '@/store/zoer';
+import { useGlobalStore } from '@/store/global';
 import { Columns3Cog, RotateCw } from 'lucide-react';
 import type { ResultPaging } from '../ResultSet/pagination';
 
@@ -61,6 +63,10 @@ const ResultSetToolbar = (props: IProps) => {
     hasNextPage: resultData.hasNextPage,
   });
   const zoerBoundInfo = useZoerStore((s) => s.zoerBoundInfo);
+  const { dataTableSettings, updateDataTableSettings } = useGlobalStore((state) => ({
+    dataTableSettings: state.dataTableSettings,
+    updateDataTableSettings: state.updateDataTableSettings,
+  }));
 
   const showCreateChart = useMemo(() => !zoerBoundInfo, [zoerBoundInfo]);
 
@@ -239,6 +245,15 @@ const ResultSetToolbar = (props: IProps) => {
           className={styles.toolbarAction}
           icon={Columns3Cog}
         />
+        <Checkbox
+          className={styles.compactColumns}
+          checked={dataTableSettings.compactColumns ?? false}
+          onChange={(event) =>
+            updateDataTableSettings({ ...dataTableSettings, compactColumns: event.target.checked })
+          }
+        >
+          {i18n('common.text.compactColumns')}
+        </Checkbox>
       </div>
       <div className={styles.toolBarRight}>
         <ExportBar resultData={resultData} />

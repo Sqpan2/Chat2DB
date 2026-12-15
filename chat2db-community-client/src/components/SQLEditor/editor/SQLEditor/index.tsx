@@ -25,7 +25,8 @@ import { ISqlEditorHintVO, MarkMessage, SqlStatement, StatementValidTypeEnum } f
 import { setModelMarkers } from '../../core/setModelMarkers';
 import { onHoverEditor } from '../../core/registerHoverProvider';
 import { EditorSetValueType, EditorSettings, SQLOptType } from '../../type';
-import { findNearestSQL, findSqlStatement } from '../../helper/utils';
+import { findNearestSQL } from '../../helper/utils';
+import { findExecutionStatement, findSqlStatement } from '../../helper/statementAtCursor';
 import HoverHelp, { HoverHelperInfo } from '../../components/HoverHelp';
 import { IContextMenuInfo } from '../SQLEditorWithOperation';
 import {
@@ -102,6 +103,7 @@ export interface SQLEditorProps {
 }
 
 export interface SQLEditorRef extends MonacoEditorRef {
+  executeAtCursor: () => void;
   /** Get the SQL statement at the current cursor position. */
   getCursorSQL: () => string;
   /** Get the nearest SQL statement to the current cursor line. */
@@ -191,7 +193,7 @@ const SQLEditor = forwardRef<SQLEditorRef, SQLEditorProps>(
     const cursorPositionRef = useRef<HTMLSpanElement | null>(null);
     const sqlStatementListRef = useRef<SqlStatement[]>([]);
     const sqlParserRequestIdRef = useRef(0);
-    const executeButtonRequestIdRef = useRef(0);
+    const statementExecutionRequestIdRef = useRef(0);
     const editorContextRef = useRef({ dbInfo, active, readOnly, action });
     editorContextRef.current = { dbInfo, active, readOnly, action };
     const markMessageListRef = useRef<MarkMessage[]>([]);
@@ -213,6 +215,7 @@ const SQLEditor = forwardRef<SQLEditorRef, SQLEditorProps>(
       getSelectedContent: () => {
         return editorRef.current?.getSelectedContent() ?? '';
       },
+      executeAtCursor: () => void executeStatementAtPosition(),
       getCursorCurLineNearestSQL,
       // Get the SQL statement at the current cursor position.
       getCursorSQL,
@@ -299,7 +302,7 @@ const SQLEditor = forwardRef<SQLEditorRef, SQLEditorProps>(
     useEffect(() => {
       return () => {
         sqlParserRequestIdRef.current += 1;
-        executeButtonRequestIdRef.current += 1;
+        statementExecutionRequestIdRef.current += 1;
         safelyDisposeEditorResource(() => decorationCollectionRef.current?.clear());
         decorationCollectionRef.current = null;
         safelyDisposeEditorResource(() => sqlValueTypeHintCollectionRef.current?.clear());
@@ -537,7 +540,7 @@ const SQLEditor = forwardRef<SQLEditorRef, SQLEditorProps>(
       if (e.target.type === monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN) {
         const target = e.target.element;
         if (target instanceof HTMLDivElement && target.classList.contains('execute-button-glyph')) {
-          void handleClickExecuteButton(e.target.position);
+          void executeStatementAtPosition(e.target.position);
         }
         return;
       }
@@ -952,21 +955,30 @@ const SQLEditor = forwardRef<SQLEditorRef, SQLEditorProps>(
       [],
     );
 
-    /** Resolve gutter execution from a fresh snapshot without replacing editor hint caches. */
-    const handleClickExecuteButton = async (clickedPosition?: monaco.IPosition | null) => {
+    /** Resolve the gutter or cursor action from a fresh snapshot without replacing editor hint caches. */
+    const executeStatementAtPosition = async (clickedPosition?: monaco.IPosition | null) => {
       if (readOnly) {
         return;
       }
       const editor = getInstance();
       const model = editor?.getModel();
-      if (!editor || !model || !dbInfo.dataSourceId) return;
+      if (!editor || !model) return;
+      const requestId = ++statementExecutionRequestIdRef.current;
+      if (!dbInfo.dataSourceId) {
+        staticMessage.warning(i18n('workspace.text.pleaseSelectDataSource'));
+        return;
+      }
 
       const cursor = editor.getPosition();
       const targetPosition = clickedPosition?.lineNumber === cursor?.lineNumber ? cursor : clickedPosition || cursor;
       if (!targetPosition) return;
       const position = new monaco.Position(targetPosition.lineNumber, targetPosition.column);
+      const line = model.getLineContent(position.lineNumber);
+      if (!line.trim()) {
+        staticMessage.warning(i18n('common.placeholder.select', 'SQL'));
+        return;
+      }
 
-      const requestId = ++executeButtonRequestIdRef.current;
       const sql = model.getValue();
       const modelVersionId = model.getVersionId();
       const parserParams = {
@@ -977,11 +989,11 @@ const SQLEditor = forwardRef<SQLEditorRef, SQLEditorProps>(
         sql,
       };
 
-      /** Cancel superseded clicks, disposed editors, and edits made while parsing. */
+      /** Cancel superseded requests, disposed editors, and edits made while parsing. */
       const validateExecutionSnapshot = () => {
         const context = editorContextRef.current;
         if (
-          requestId !== executeButtonRequestIdRef.current ||
+          requestId !== statementExecutionRequestIdRef.current ||
           getInstance() !== editor ||
           editor.getModel() !== model ||
           context.active === false
@@ -999,21 +1011,16 @@ const SQLEditor = forwardRef<SQLEditorRef, SQLEditorProps>(
         return true;
       };
 
-      /** Prefer the cursor's statement, then the statement starting beside the clicked glyph. */
-      const findExecutionStatement = (statements: SqlStatement[] = []) =>
-        findSqlStatement(position, statements) ||
-        statements.find((statement) => statement.sqlStartRowNum === position.lineNumber);
-
       try {
         const quickParser = await SQLParserService.queryQuickSQLParser(parserParams);
         if (!validateExecutionSnapshot()) return;
-        let statement = findExecutionStatement(quickParser?.sqlStatementList);
-        if (!statement?.sql || statement.statementType !== StatementValidTypeEnum.VALID) {
+        let statement = findExecutionStatement(position, line, quickParser?.sqlStatementList, !!clickedPosition);
+        if (!statement) {
           const fullParser = await SQLParserService.querySQLParser(parserParams);
           if (!validateExecutionSnapshot()) return;
-          statement = findExecutionStatement(fullParser?.sqlStatementList);
+          statement = findExecutionStatement(position, line, fullParser?.sqlStatementList, !!clickedPosition);
         }
-        if (!statement?.sql || statement.statementType !== StatementValidTypeEnum.VALID) {
+        if (!statement) {
           staticMessage.warning(i18n('sqlEditor.warning.executionParseFailed'));
           return;
         }

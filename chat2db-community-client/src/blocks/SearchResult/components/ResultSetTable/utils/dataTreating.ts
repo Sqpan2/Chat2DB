@@ -5,6 +5,7 @@ import i18n from '@/i18n';
 import { resolveResultSetEditor } from './editorType';
 import type { HeaderMetadataVisibility } from '../headerMetadata';
 import { createResultHeaderCustomRender } from '../headerRender';
+import { COMPACT_COLUMN_WIDTH } from '../layoutOptions';
 import { getCollapsedResultCellPreview, isResultTableRowExpanded } from '../rowHeight';
 
 const handleDataDisplay = (params: {
@@ -12,22 +13,26 @@ const handleDataDisplay = (params: {
   index: number;
   theme: Omit<Theme, 'prefixCls'>;
   canEdit?: boolean;
+  compactColumns?: boolean;
   visibility?: HeaderMetadataVisibility;
   hiddenFields?: ReadonlySet<string>;
   readOnlyFields?: ReadonlySet<string>;
 }) => {
-  const { data, index, theme, canEdit = false, visibility, hiddenFields, readOnlyFields } = params;
+  const { data, index, theme, canEdit = false, compactColumns, visibility, hiddenFields, readOnlyFields } = params;
   const field = index.toString();
   const customFontSize = useGlobalStore.getState().baseSetting.customFontSize ?? 13;
   const headerCustomRender = createResultHeaderCustomRender({
     data,
     theme,
     fontSize: customFontSize,
+    compactColumns,
     visibility,
   });
   return {
     CHAT2DB_COL_NUMBER: index,
     field,
+    width: compactColumns ? COMPACT_COLUMN_WIDTH : 'auto',
+    disableColumnResize: compactColumns,
     hide: hiddenFields?.has(field) ?? false,
     title: '',
     headerCustomRender: (args: { rect?: { width?: number } }) =>
@@ -35,6 +40,7 @@ const handleDataDisplay = (params: {
         data,
         theme,
         fontSize: customFontSize,
+        compactColumns,
         visibility,
         availableWidth: args.rect?.width,
       }),
@@ -185,6 +191,7 @@ const handleDataDisplay = (params: {
 export const buildResultColumns = (params: {
   data: IManageResultData;
   theme: Omit<Theme, 'prefixCls'>;
+  compactColumns?: boolean;
   visibility?: HeaderMetadataVisibility;
   hiddenFields?: ReadonlySet<string>;
   readOnlyFields?: ReadonlySet<string>;
@@ -197,6 +204,7 @@ export const buildResultColumns = (params: {
         index: index + 1,
         theme,
         canEdit: data.canEdit,
+        compactColumns: params.compactColumns,
         visibility,
         hiddenFields,
         readOnlyFields,

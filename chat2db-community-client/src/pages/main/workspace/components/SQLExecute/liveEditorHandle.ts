@@ -15,6 +15,7 @@ export function createLiveSqlEditorHandle(
     getContentDiffBaseline: () => editorRef.current?.getContentDiffBaseline() ?? '',
     resetContentDiffBaseline: (value) => editorRef.current?.resetContentDiffBaseline(value),
     getSelectedContent: () => editorRef.current?.getSelectedContent() ?? '',
+    executeAtCursor: () => editorRef.current?.executeAtCursor(),
     getCursorSQL: () => editorRef.current?.getCursorSQL() ?? '',
     getCursorCurLineNearestSQL: () => editorRef.current?.getCursorCurLineNearestSQL() ?? '',
     handleSQLParser: (sql, dbInfo) => editorRef.current?.handleSQLParser(sql, dbInfo),

@@ -1,5 +1,6 @@
 import type { Theme } from 'antd-style';
 import type { ITableHeaderItem } from '@/typings/database';
+import { COMPACT_COLUMN_WIDTH } from './layoutOptions';
 import {
   getHeaderMetadataRows,
   type HeaderMetadataKey,
@@ -21,19 +22,22 @@ export const createResultHeaderCustomRender = (params: {
   fontSize: number;
   visibility?: HeaderMetadataVisibility;
   availableWidth?: number;
+  compactColumns?: boolean;
 }) => {
-  const { data, theme, fontSize, visibility, availableWidth } = params;
+  const { data, theme, fontSize, visibility, availableWidth, compactColumns } = params;
   const rows = getHeaderMetadataRows(data, visibility);
   const lineHeight = fontSize + 9;
   const getRowFontSize = (key: HeaderMetadataKey) => (key === 'fieldName' ? fontSize + 1 : fontSize);
   const expectedHeight = rows.length * lineHeight + 16;
-  const expectedWidth = Math.min(
-    360,
-    Math.max(
-      120,
-      ...rows.map((row) => estimateHeaderTextWidth(row.value, getRowFontSize(row.key)) + HEADER_ICON_SPACE),
-    ),
-  );
+  const expectedWidth = compactColumns
+    ? COMPACT_COLUMN_WIDTH
+    : Math.min(
+        360,
+        Math.max(
+          120,
+          ...rows.map((row) => estimateHeaderTextWidth(row.value, getRowFontSize(row.key)) + HEADER_ICON_SPACE),
+        ),
+      );
   const colors: Record<HeaderMetadataKey, string> = {
     fieldName: theme.colorText,
     fieldType: theme.colorPrimary,
@@ -51,12 +55,16 @@ export const createResultHeaderCustomRender = (params: {
       fontSize: getRowFontSize(row.key),
       fontFamily: theme.fontFamily,
       fontWeight: row.key === 'fieldName' ? 600 : 400,
-      text: row.value,
+      text: compactColumns ? row.value.replace(/[\r\n]+/g, ' ') : row.value,
       x: HEADER_HORIZONTAL_PADDING,
       y: 8 + lineHeight * index + lineHeight / 2,
       textBaseline: 'middle' as const,
       ellipsis: true,
-      maxLineWidth: Math.max(24, renderWidth - HEADER_ICON_SPACE),
+      // Only the first row shares space with the sort and filter icons.
+      maxLineWidth: Math.max(
+        24,
+        renderWidth - (compactColumns && index > 0 ? 2 * HEADER_HORIZONTAL_PADDING : HEADER_ICON_SPACE),
+      ),
     })),
     expectedHeight,
     expectedWidth,

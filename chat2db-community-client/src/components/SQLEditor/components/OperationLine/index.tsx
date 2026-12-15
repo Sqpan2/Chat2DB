@@ -2,7 +2,9 @@ import { useMemo } from 'react';
 import { EditorType, SQLOptType } from '../../type';
 import { useStyles } from './style';
 import { DatabaseCapability, WorkspaceTabType } from '@/constants';
+import { ShortcutAction, getEffectiveShortcutConfig, getShortcutLabel } from '@/constants/shortcut';
 import { isDatabaseCapabilitySupported } from '@/utils/databaseJudgments';
+import { useGlobalStore } from '@/store/global';
 import SelectBoundInfo from '@/components/SelectBoundInfo';
 import { IBoundInfo as IDBInfo } from '@/typings/workspace';
 import historyService from '@/service/history';
@@ -34,6 +36,11 @@ const OperationLine = ({
   contentDiffEnabled = false,
 }: OperationLineProps) => {
   const { styles, cx } = useStyles();
+  const shortcutOverrides = useGlobalStore((state) => state.shortcutOverrides);
+  const getExecutionTitle = (shortcut: ShortcutAction) => {
+    const { binding, label } = getEffectiveShortcutConfig(shortcut, shortcutOverrides);
+    return [i18n(label as Parameters<typeof i18n>[0]), getShortcutLabel(binding)].filter(Boolean).join(' ');
+  };
 
   const { zoerBoundInfo } = useZoerStore((state) => ({
     zoerBoundInfo: state.zoerBoundInfo,
@@ -133,7 +140,7 @@ const OperationLine = ({
             <IconButton
               code="icon-play"
               size="sm"
-              title={i18n('common.button.execute') + ' ' + [keyboardKey.command, 'R'].join('+')}
+              title={getExecutionTitle(ShortcutAction.SqlExecuteAll)}
               className={cx(styles.operatingButtonIcon, styles.iconButtonPlay)}
               onClick={() => {
                 action(SQLOptType.EXECUTE_SQL);
@@ -148,7 +155,7 @@ const OperationLine = ({
             code="icon-play1"
             size="sm"
             disabled={shouldDisableActionButton}
-            title={i18n('common.button.executeSingleSQL')}
+            title={getExecutionTitle(ShortcutAction.SqlExecuteAtCursor)}
             onClick={() => {
               action(SQLOptType.EXECUTE_SINGLE_SQL);
             }}
@@ -256,7 +263,7 @@ const OperationLine = ({
             code="icon-yulan1"
             size="sm"
             disabled={shouldDisableActionButton}
-            title={i18n('common.title.preview') + ' ' + [keyboardKey.command, 'R'].join('+')}
+            title={i18n('common.title.preview')}
             onClick={() => {
               action(SQLOptType.EXECUTE_TABLE, { tableName: dbInfo.viewName! });
             }}

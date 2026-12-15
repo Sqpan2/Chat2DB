@@ -1,6 +1,7 @@
 import {
   memo,
   useEffect,
+  useLayoutEffect,
   useMemo,
   forwardRef,
   useImperativeHandle,
@@ -44,7 +45,11 @@ import {
   resolveEditableCell,
   type ResultBatchFill,
 } from './utils/keyboardEdit';
-import { RESULT_TABLE_CONTENT_LAYOUT_OPTIONS } from './layoutOptions';
+import {
+  RESULT_TABLE_CONTENT_LAYOUT_OPTIONS,
+  restoreResizedColumnWidths,
+  saveResizedColumnWidths,
+} from './layoutOptions';
 import { resetResultTableLayout, updateResultTableRowExpansion } from './rowHeight';
 import { hasActiveResultEditorChange } from '../ResultSet/resultEditActions';
 
@@ -104,11 +109,24 @@ const ResultSetTable = forwardRef((props: IProps, ref: ForwardedRef<ResultSetTab
   // Installed by the table listener effect. The keydown handler completes a fill whose
   // commit fired no change event, and only that effect knows how to write the cells.
   const runBatchFillRef = useRef<(fill: ResultBatchFill, value: unknown) => void>(() => {});
-  const { customFontSize, showFieldType, showFieldComment } = useGlobalStore((state) => ({
+  const { customFontSize, showFieldType, showFieldComment, compactColumns } = useGlobalStore((state) => ({
     customFontSize: state.baseSetting.customFontSize ?? 13,
     showFieldType: state.dataTableSettings.showFieldType ?? true,
     showFieldComment: state.dataTableSettings.showFieldComment ?? true,
+    compactColumns: state.dataTableSettings.compactColumns ?? false,
   }));
+  const widthMode = compactColumns ? 'standard' : 'autoWidth';
+  const resizedWidths = useRef(new Map<string, number>());
+
+  // CanvasTable applies options only on mount. Switch modes before its updateColumns effect,
+  // then restore the user's widths after VTable has measured the normal columns again.
+  useLayoutEffect(() => {
+    if (!tableInstance || tableInstance.widthMode === widthMode) return;
+    if (compactColumns) saveResizedColumnWidths(tableInstance, resizedWidths.current);
+    tableInstance.widthMode = widthMode;
+    tableInstance.clearColWidthCache();
+  }, [compactColumns, tableInstance, widthMode]);
+
   const columnVisibilityOptions = useMemo<ResultColumnVisibilityOption[]>(
     () =>
       (resultData.headerList || []).slice(1).map((header, index) => ({
@@ -195,6 +213,7 @@ const ResultSetTable = forwardRef((props: IProps, ref: ForwardedRef<ResultSetTab
       data: resultData,
       theme,
       visibility: { showFieldType, showFieldComment },
+      compactColumns,
       hiddenFields: hiddenColumnFields,
       readOnlyFields: new Set(frozenColumnFields),
     });
@@ -208,8 +227,15 @@ const ResultSetTable = forwardRef((props: IProps, ref: ForwardedRef<ResultSetTab
     customFontSize,
     showFieldType,
     showFieldComment,
+    compactColumns,
     hiddenColumnFields,
   ]);
+
+  useEffect(() => {
+    if (!tableInstance || compactColumns || !resizedWidths.current.size) return;
+    restoreResizedColumnWidths(tableInstance, resizedWidths.current);
+  }, [columns, compactColumns, tableInstance]);
+
   const records = useMemo(() => buildResultRecords(resultData), [resultData]);
   const headerTooltip = useHeaderTooltip({ tableInstance });
 
@@ -592,6 +618,7 @@ const ResultSetTable = forwardRef((props: IProps, ref: ForwardedRef<ResultSetTab
         customOptions={{ showFrozenColumnDivider: frozenColumnFields.length > 0 }}
         options={{
           ...RESULT_TABLE_CONTENT_LAYOUT_OPTIONS,
+          widthMode,
           // The custom cell hover popup (tooltip prop) covers every body cell, so the
           // built-in overflow-only tooltip is disabled here to avoid double floating.
           tooltip: { isShowOverflowTextTooltip: false },

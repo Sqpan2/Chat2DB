@@ -126,8 +126,9 @@ const ContextMenu = memo((props: IProps) => {
         createMenuItem(SQLOptType.TOGGLE_LINE_COMMENT, 'monaco.text.toggleLineComment', ShortcutAction.SqlToggleLineComment),
         createMenuItem(SQLOptType.TOGGLE_BLOCK_COMMENT, 'monaco.text.toggleBlockComment', ShortcutAction.SqlToggleBlockComment),
         { isSeparator: true },
-        createMenuItem(SQLOptType.EXECUTE_SHORTCUT_SQL, 'monaco.text.executeSingleSQL', ShortcutAction.SqlExecuteCurrent),
-        createMenuItem(SQLOptType.EXECUTE_SQL, 'monaco.text.executeSQL', ShortcutAction.SqlExecuteAll),
+        createMenuItem(SQLOptType.EXECUTE_SINGLE_SQL, 'setting.shortcut.sqlExecuteAtCursor', ShortcutAction.SqlExecuteAtCursor),
+        createMenuItem(SQLOptType.EXECUTE_SHORTCUT_SQL, 'setting.shortcut.sqlExecuteCurrent', ShortcutAction.SqlExecuteCurrent),
+        createMenuItem(SQLOptType.EXECUTE_SQL, 'setting.shortcut.sqlExecuteAll', ShortcutAction.SqlExecuteAll),
         ...(canEditTable
           ? ([
               { isSeparator: true },

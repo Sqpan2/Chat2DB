@@ -41,6 +41,12 @@ export const useStyles = createStyles(({ css, token }) => {
         color: ${token.colorText};
       }
     `,
+    compactColumns: css`
+      margin-inline-start: 4px;
+      white-space: nowrap;
+      color: ${token.colorTextSecondary};
+      font-size: ${token.fontSizeSM}px;
+    `,
     pendingAction: css`
       &&,
       && i,

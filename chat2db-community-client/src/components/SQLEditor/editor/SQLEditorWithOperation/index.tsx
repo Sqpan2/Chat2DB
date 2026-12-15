@@ -203,6 +203,7 @@ const SQLEditorWithOperation = forwardRef<ISQLEditorWithOperationRef, ISQLEditor
       sqlEditorRef.current?.resetContentDiffBaseline(value);
     },
     getSelectedContent: () => sqlEditorRef.current?.getSelectedContent() ?? '',
+    executeAtCursor: () => sqlEditorRef.current?.executeAtCursor(),
     getCursorSQL: () => sqlEditorRef.current?.getCursorSQL() ?? '',
     getCursorCurLineNearestSQL: () => sqlEditorRef.current?.getCursorCurLineNearestSQL() ?? '',
     handleSQLParser: (sql: string, _dbInfo: IBoundInfo) => sqlEditorRef.current?.handleSQLParser(sql, _dbInfo),
@@ -897,15 +898,10 @@ const SQLEditorWithOperation = forwardRef<ISQLEditorWithOperationRef, ISQLEditor
       });
   };
 
-  /**
-   * Execute one SQL statement.
-   */
-  const handleExecuteSingleSQL = (presetSql?: string) => {
-    const selectSQL = sqlEditorRef.current?.getSelectedContent() || '';
-    const cursorSQL = sqlEditorRef.current?.getCursorCurLineNearestSQL() || '';
-    const sql = presetSql || selectSQL || cursorSQL;
+  /** The editor resolves the cursor or gutter position and returns exactly one parsed statement. */
+  const handleExecuteSingleSQL = (sql?: string) => {
     if (!sql) {
-      staticMessage.warning(i18n('common.placeholder.select', 'SQL'));
+      sqlEditorRef.current?.executeAtCursor();
       return;
     }
 

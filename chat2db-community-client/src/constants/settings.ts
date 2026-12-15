@@ -52,4 +52,5 @@ export const DATA_TABLE_SETTINGS: DataTableSettings = {
   selectionMetrics: ['average', 'count', 'sum'],
   showFieldType: true,
   showFieldComment: true,
+  compactColumns: false,
 };

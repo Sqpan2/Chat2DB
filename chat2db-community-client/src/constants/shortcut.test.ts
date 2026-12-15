@@ -35,6 +35,14 @@ async function runShortcutTests() {
   assert.equal(defaultBlockComment.canModify, true);
 
   const platformModifier = DEFAULT_SHORTCUT_CONFIG[ShortcutAction.ZoomReset].defaultBinding.split(' + ')[0];
+  const cursorAction = ShortcutAction.SqlExecuteAtCursor;
+  const runAtCursor = getEffectiveShortcutConfig(cursorAction);
+  assert.equal(runAtCursor.binding, `${platformModifier} + R`);
+  assert.equal(getEffectiveShortcutConfig(ShortcutAction.SqlExecuteCurrent).binding, `${platformModifier} + Enter`);
+  assert.equal(getEffectiveShortcutConfig(ShortcutAction.SqlExecuteAll).binding, `${platformModifier} + Shift + R`);
+  assert.equal(getEffectiveShortcutConfig(ShortcutAction.ResultRefresh).binding, `${platformModifier} + R`);
+  assert.equal(getEffectiveShortcutConfig(cursorAction, { [cursorAction]: { binding: null } }).disabled, true);
+  assert.equal(getEffectiveShortcutConfig(cursorAction, { [cursorAction]: { binding: 'F8' } }).binding, 'F8');
   assert.deepEqual(
     [
       ShortcutAction.SwitchToChat,
@@ -76,9 +84,15 @@ async function runShortcutTests() {
     KeyCode: {
       Slash: 85,
       KeyC: 33,
+      KeyR: 48,
       Semicolon: 80,
     },
   };
+
+  assert.equal(
+    shortcutBindingToMonacoKeybinding(runAtCursor.binding, mockMonaco),
+    mockMonaco.KeyMod.CtrlCmd | mockMonaco.KeyCode.KeyR,
+  );
 
   const lineBinding = defaultLineComment.defaultBinding;
   const defaultLineKeybinding = shortcutBindingToMonacoKeybinding(lineBinding, mockMonaco);
