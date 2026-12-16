@@ -208,7 +208,7 @@ export default {
   'setting.shortcut.sqlToggleBlockComment': 'SQL 블록 주석 토글',
   'setting.shortcut.sqlSave': 'SQL 저장',
   'setting.shortcut.sqlSaveToDesktop': 'SQL을 로컬에 저장',
-  'setting.shortcut.sqlExecuteAtCursor': '커서 위치의 SQL 실행',
+  'setting.shortcut.sqlExecuteAtCursor': '선택한 SQL 또는 커서 위치의 SQL 실행',
   'setting.shortcut.sqlExecuteCurrent': '선택한 SQL 또는 현재 SQL 실행',
   'setting.shortcut.sqlExecuteAll': '모든 SQL 실행',
   'setting.shortcut.sqlInsertValueHint': '매개변수 힌트 표시',

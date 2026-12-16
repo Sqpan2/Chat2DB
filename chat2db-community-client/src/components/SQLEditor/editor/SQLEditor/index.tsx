@@ -584,6 +584,9 @@ const SQLEditor = forwardRef<SQLEditorRef, SQLEditorProps>(
           ? toArray(setTableIdentifierDecorations(getTableIdentifierUnderlineRanges(sqlStatementListRef.current)))
           : [];
       if (position && model) {
+        const selection = editor.getSelection();
+        const selectedSql = selection ? model.getValueInRange(selection) : '';
+        const hasSelectedSql = !!selectedSql.trim();
         const currentStatement = findSqlStatement(position, sqlStatementListRef.current);
         const insertValueHint = getInsertValueHintContext(currentStatement, position, (range) =>
           model.getValueInRange(range),
@@ -595,8 +598,12 @@ const SQLEditor = forwardRef<SQLEditorRef, SQLEditorProps>(
           nextDecorations.push(...toArray(setInsertValueHighlightDecorations(insertValueHighlight)));
         }
 
-        const sqlStartLine = currentStatement ? currentStatement.sqlStartRowNum : null;
-        if (!readOnly && sqlStartLine && currentStatement?.statementType === StatementValidTypeEnum.VALID) {
+        const sqlStartLine = hasSelectedSql ? selection?.startLineNumber : currentStatement?.sqlStartRowNum;
+        if (
+          !readOnly &&
+          sqlStartLine &&
+          (hasSelectedSql || currentStatement?.statementType === StatementValidTypeEnum.VALID)
+        ) {
           const executeButton = setExecuteButtonDecorations([sqlStartLine]);
 
           nextDecorations.push(...toArray(executeButton));
@@ -966,6 +973,15 @@ const SQLEditor = forwardRef<SQLEditorRef, SQLEditorProps>(
       const requestId = ++statementExecutionRequestIdRef.current;
       if (!dbInfo.dataSourceId) {
         staticMessage.warning(i18n('workspace.text.pleaseSelectDataSource'));
+        return;
+      }
+      if (editorContextRef.current.active === false) return;
+
+      const selection = editor.getSelection();
+      const selectedSql = selection ? model.getValueInRange(selection) : '';
+      if (selectedSql.trim()) {
+        // A gutter click and the cursor shortcut both execute the current selection when one exists.
+        editorContextRef.current.action(SQLOptType.EXECUTE_SQL, { sql: selectedSql });
         return;
       }
 

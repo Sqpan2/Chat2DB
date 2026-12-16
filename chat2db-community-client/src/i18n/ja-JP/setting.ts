@@ -241,7 +241,7 @@ export default {
   'setting.shortcut.sqlToggleBlockComment': 'ブロック SQL コメントの切り替え',
   'setting.shortcut.sqlSave': 'SQL を保存',
   'setting.shortcut.sqlSaveToDesktop': 'SQL をローカルに保存',
-  'setting.shortcut.sqlExecuteAtCursor': 'カーソル位置の SQL を実行',
+  'setting.shortcut.sqlExecuteAtCursor': '選択した SQL またはカーソル位置の SQL を実行',
   'setting.shortcut.sqlExecuteCurrent': '選択中または現在の SQL を実行',
   'setting.shortcut.sqlExecuteAll': 'すべての SQL を実行',
   'setting.shortcut.sqlInsertValueHint': 'パラメータヒントを表示',

@@ -187,7 +187,7 @@ export default {
   'setting.shortcut.sqlToggleBlockComment': '切换块注释',
   'setting.shortcut.sqlSave': '保存 SQL',
   'setting.shortcut.sqlSaveToDesktop': '保存 SQL 到本地',
-  'setting.shortcut.sqlExecuteAtCursor': '执行光标所在的 SQL',
+  'setting.shortcut.sqlExecuteAtCursor': '执行选中 SQL 或光标所在的 SQL',
   'setting.shortcut.sqlExecuteCurrent': '执行选中或当前 SQL',
   'setting.shortcut.sqlExecuteAll': '执行全部 SQL',
   'setting.shortcut.sqlInsertValueHint': '显示参数提示',

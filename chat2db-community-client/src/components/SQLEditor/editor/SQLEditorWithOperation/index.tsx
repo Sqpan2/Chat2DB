@@ -384,7 +384,7 @@ const SQLEditorWithOperation = forwardRef<ISQLEditorWithOperationRef, ISQLEditor
         handleCaseConvert();
         break;
       case SQLOptType.EXECUTE_SQL:
-        handleExecuteSQL();
+        handleExecuteSQL(params);
         break;
       case SQLOptType.EXECUTE_ROUTINE:
         void handleExecuteRoutine();
@@ -872,10 +872,10 @@ const SQLEditorWithOperation = forwardRef<ISQLEditorWithOperationRef, ISQLEditor
     }
   }, []);
 
-  const handleExecuteSQL = (params?: { explain?: boolean }) => {
+  const handleExecuteSQL = (params?: { explain?: boolean; sql?: string }) => {
     const { explain = false } = params ?? {};
     const allSQL = getValue();
-    const selectSQL = sqlEditorRef.current?.getSelectedContent();
+    const selectSQL = params?.sql ?? sqlEditorRef.current?.getSelectedContent();
     const sql = selectSQL || allSQL;
     if (!sql) {
       staticMessage.warning(i18n('common.placeholder.select', 'SQL'));
@@ -898,7 +898,7 @@ const SQLEditorWithOperation = forwardRef<ISQLEditorWithOperationRef, ISQLEditor
       });
   };
 
-  /** The editor resolves the cursor or gutter position and returns exactly one parsed statement. */
+  /** Let the editor execute a selection or resolve one statement from the cursor or gutter. */
   const handleExecuteSingleSQL = (sql?: string) => {
     if (!sql) {
       sqlEditorRef.current?.executeAtCursor();

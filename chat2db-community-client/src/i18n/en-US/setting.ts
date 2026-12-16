@@ -208,7 +208,7 @@ export default {
   'setting.shortcut.sqlToggleBlockComment': 'Toggle Block Comment',
   'setting.shortcut.sqlSave': 'Save SQL',
   'setting.shortcut.sqlSaveToDesktop': 'Save SQL to Local',
-  'setting.shortcut.sqlExecuteAtCursor': 'Execute SQL at Cursor',
+  'setting.shortcut.sqlExecuteAtCursor': 'Execute Selected SQL or SQL at Cursor',
   'setting.shortcut.sqlExecuteCurrent': 'Execute Selected or Current SQL',
   'setting.shortcut.sqlExecuteAll': 'Execute All SQL',
   'setting.shortcut.sqlInsertValueHint': 'Show Parameter Hints',

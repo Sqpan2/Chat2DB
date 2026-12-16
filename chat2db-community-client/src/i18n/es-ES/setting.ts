@@ -210,7 +210,7 @@ export default {
   'setting.shortcut.sqlToggleBlockComment': 'Alternar comentario en bloque',
   'setting.shortcut.sqlSave': 'Guardar SQL',
   'setting.shortcut.sqlSaveToDesktop': 'Guardar SQL en local',
-  'setting.shortcut.sqlExecuteAtCursor': 'Ejecutar la sentencia SQL bajo el cursor',
+  'setting.shortcut.sqlExecuteAtCursor': 'Ejecutar el SQL seleccionado o el SQL bajo el cursor',
   'setting.shortcut.sqlExecuteCurrent': 'Ejecutar el SQL seleccionado o actual',
   'setting.shortcut.sqlExecuteAll': 'Ejecutar todo el SQL',
   'setting.shortcut.sqlInsertValueHint': 'Mostrar sugerencias de parámetros',
