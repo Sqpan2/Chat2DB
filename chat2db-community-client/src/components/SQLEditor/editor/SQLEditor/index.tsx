@@ -167,6 +167,7 @@ const SQLEditor = forwardRef<SQLEditorRef, SQLEditorProps>(
     const { styles, theme } = useStyles();
     const [sqlTemp, setSqlTemp] = useState<string>(defaultValue ?? '');
     const [hoverHelperInfo, setHoverHelpInfo] = useState<HoverHelperInfo>(hoverHelpDefaultConfig);
+    const hoverRequestIdRef = useRef(0);
 
     const completionProvider = useRef<CompletionProviderManager>();
     const editorRef = useRef<MonacoEditorRef | null>(null);
@@ -192,6 +193,14 @@ const SQLEditor = forwardRef<SQLEditorRef, SQLEditorProps>(
     const editorSurfaceRef = useRef<HTMLDivElement | null>(null);
     const cursorPositionRef = useRef<HTMLSpanElement | null>(null);
     const sqlStatementListRef = useRef<SqlStatement[]>([]);
+    // Quick execution parses omit identifiers. Keep the last full parse for the table menu.
+    const tableMenuSnapshotRef = useRef<{
+      model: monaco.editor.ITextModel;
+      versionId: number;
+      dbInfo: IBoundInfo;
+      statements: SqlStatement[];
+    }>();
+    const tableMenuRequestRef = useRef(0);
     const sqlParserRequestIdRef = useRef(0);
     const statementExecutionRequestIdRef = useRef(0);
     const editorContextRef = useRef({ dbInfo, active, readOnly, action });
@@ -294,13 +303,33 @@ const SQLEditor = forwardRef<SQLEditorRef, SQLEditorProps>(
       onTableIdentifierDoubleClick?.(getTableIdentifierAtPosition(editor.getPosition()));
     }
 
-    useEffect(() => {
-      // Close hover help when contextMenuInfo changes.
+    /** Discard pending hover responses as well as the visible preview. */
+    const closeHoverHelp = useCallback(() => {
+      hoverRequestIdRef.current += 1;
       setHoverHelpInfo(hoverHelpDefaultConfig);
-    }, [contextMenuInfo]);
+    }, []);
+
+    useEffect(() => {
+      closeHoverHelp();
+    }, [
+      active,
+      closeHoverHelp,
+      contextMenuInfo,
+      tableDDLTriggerMode,
+      dbInfo.dataSourceId,
+      dbInfo.databaseName,
+      dbInfo.schemaName,
+      dbInfo.consoleId,
+    ]);
+
+    useEffect(() => {
+      if (!contextMenuInfo?.open) tableMenuRequestRef.current += 1;
+    }, [contextMenuInfo?.open]);
 
     useEffect(() => {
       return () => {
+        hoverRequestIdRef.current += 1;
+        tableMenuRequestRef.current += 1;
         sqlParserRequestIdRef.current += 1;
         statementExecutionRequestIdRef.current += 1;
         safelyDisposeEditorResource(() => decorationCollectionRef.current?.clear());
@@ -396,6 +425,7 @@ const SQLEditor = forwardRef<SQLEditorRef, SQLEditorProps>(
       const { dataSourceId, databaseName, schemaName } = _dbInfo;
       if (!dataSourceId) return;
       if (!sql) {
+        tableMenuSnapshotRef.current = undefined;
         sqlStatementListRef.current = [];
         markMessageListRef.current = [];
         clearBackendEditorHints();
@@ -428,6 +458,14 @@ const SQLEditor = forwardRef<SQLEditorRef, SQLEditorProps>(
       const { sqlStatementList, markMessageList } = parser || {};
       const nextSqlStatementList = sqlStatementList || [];
       const nextMarkMessageList = markMessageList || [];
+      if (!isQuick && parser) {
+        tableMenuSnapshotRef.current = {
+          model,
+          versionId: modelVersionId,
+          dbInfo: _dbInfo,
+          statements: nextSqlStatementList,
+        };
+      }
       sqlStatementListRef.current = nextSqlStatementList;
       markMessageListRef.current = nextMarkMessageList;
 
@@ -459,10 +497,6 @@ const SQLEditor = forwardRef<SQLEditorRef, SQLEditorProps>(
       };
     }, [handleSQLParser]);
 
-    const closeHoverHelp = useCallback(() => {
-      setHoverHelpInfo(hoverHelpDefaultConfig);
-    }, []);
-
     const handleValueChange = useCallback(
       (
         sql: string,
@@ -472,6 +506,7 @@ const SQLEditor = forwardRef<SQLEditorRef, SQLEditorProps>(
       ) => {
         if (!editor) return;
 
+        closeHoverHelp();
         setSqlTemp(sql);
         onChange && onChange?.(sql);
 
@@ -500,7 +535,6 @@ const SQLEditor = forwardRef<SQLEditorRef, SQLEditorProps>(
               }
             });
           }
-          setHoverHelpInfo(hoverHelpDefaultConfig);
           if (isAutoFillChange) {
             return;
           }
@@ -511,11 +545,8 @@ const SQLEditor = forwardRef<SQLEditorRef, SQLEditorProps>(
           changePosition,
           getEditorHintScope('content', changePosition, changeRange),
         );
-
-        // Close hover help when editor content changes
-        setHoverHelpInfo(hoverHelpDefaultConfig);
       },
-      [dbInfo],
+      [closeHoverHelp, dbInfo],
     );
 
     const handleCursorChange = useCallback((editor: monaco.editor.IStandaloneCodeEditor) => {
@@ -886,12 +917,6 @@ const SQLEditor = forwardRef<SQLEditorRef, SQLEditorProps>(
     }, []);
 
     useEffect(() => {
-      if (tableDDLTriggerMode !== 'hover') {
-        setHoverHelpInfo(hoverHelpDefaultConfig);
-      }
-    }, [tableDDLTriggerMode]);
-
-    useEffect(() => {
       const editor = getInstance();
       if (!editor) {
         return;
@@ -930,12 +955,51 @@ const SQLEditor = forwardRef<SQLEditorRef, SQLEditorProps>(
       });
     }, [getInstance, shortcutConfig]);
 
+    /** Resolve the right-clicked table against the current text, even before the debounced parse runs. */
     const handleContextMenu = useCallback(
-      (e: monaco.editor.IEditorMouseEvent) => {
-        onTableIdentifierContextChange?.(getTableIdentifierAtPosition(e.target.position));
-        onContextMenu?.(e);
+      async (e: monaco.editor.IEditorMouseEvent) => {
+        const requestId = ++tableMenuRequestRef.current;
+        const position = e.target.type === monaco.editor.MouseTargetType.CONTENT_TEXT ? e.target.position : null;
+        const model = getInstance()?.getModel();
+        if (!onContextMenu || !onTableIdentifierContextChange || !position || !model || !dbInfo.dataSourceId) {
+          onTableIdentifierContextChange?.(null);
+          onContextMenu?.(e);
+          return;
+        }
+
+        const versionId = model.getVersionId();
+        const snapshot = tableMenuSnapshotRef.current;
+        const current = snapshot &&
+          snapshot.model === model &&
+          snapshot.versionId === versionId &&
+          isSameSqlParserContext(snapshot.dbInfo, dbInfo);
+        onTableIdentifierContextChange(
+          current ? findTableIdentifierAtPosition(position, snapshot.statements, dbInfo) : null,
+        );
+        onContextMenu(e);
+        if (current) return;
+
+        const sql = model.getValue();
+        if (!sql || sql.length >= 50000) return;
+        const parser = await SQLParserService.querySQLParser({
+          consoleId: dbInfo.consoleId!,
+          dataSourceId: dbInfo.dataSourceId,
+          databaseName: dbInfo.databaseName,
+          schemaName: dbInfo.schemaName,
+          sql,
+        }).catch(() => null);
+        if (
+          !parser ||
+          requestId !== tableMenuRequestRef.current ||
+          getInstance()?.getModel() !== model ||
+          model.getVersionId() !== versionId ||
+          !isSameSqlParserContext(dbInfo, editorContextRef.current.dbInfo)
+        ) return;
+        const statements = parser.sqlStatementList || [];
+        tableMenuSnapshotRef.current = { model, versionId, dbInfo, statements };
+        onTableIdentifierContextChange(findTableIdentifierAtPosition(position, statements, dbInfo));
       },
-      [onContextMenu, onTableIdentifierContextChange, dbInfo],
+      [onContextMenu, onTableIdentifierContextChange, dbInfo, getInstance],
     );
 
     /**
@@ -1048,20 +1112,22 @@ const SQLEditor = forwardRef<SQLEditorRef, SQLEditorProps>(
       }
     };
 
+    /** Only show the latest hover while automatic DDL previews are enabled. */
     const handleHover = useCallback(
       async (editor: monaco.editor.IStandaloneCodeEditor, mouse: monaco.editor.IEditorMouseEvent) => {
-        if (getTableDDLTriggerMode(useGlobalStore.getState().editorSettings) !== 'hover') {
-          setHoverHelpInfo(hoverHelpDefaultConfig);
+        if (contextMenuInfo?.open || getTableDDLTriggerMode(useGlobalStore.getState().editorSettings) !== 'hover') {
           return;
         }
 
+        const requestId = ++hoverRequestIdRef.current;
         const hoverInfoArr = await onHoverEditor(editor, mouse, {
           dbInfo,
           sqlStatementListRef,
         });
 
-        if (!hoverInfoArr?.length || contextMenuInfo?.open) {
-          setHoverHelpInfo(hoverHelpDefaultConfig);
+        if (requestId !== hoverRequestIdRef.current) return;
+        if (!hoverInfoArr?.length) {
+          closeHoverHelp();
           return;
         }
 
@@ -1075,7 +1141,7 @@ const SQLEditor = forwardRef<SQLEditorRef, SQLEditorProps>(
           mouse,
         });
       },
-      [dbInfo],
+      [closeHoverHelp, contextMenuInfo?.open, dbInfo],
     );
 
     const handleEditorMount = useCallback(
@@ -1164,7 +1230,7 @@ const SQLEditor = forwardRef<SQLEditorRef, SQLEditorProps>(
           <HoverHelp
             hoverHelperInfo={hoverHelperInfo}
             onClose={closeHoverHelp}
-            canShow={() => !contextMenuInfo?.open}
+            canShow={() => tableDDLTriggerMode === 'hover' && !contextMenuInfo?.open}
           />
         </div>
         <div className={styles.cursorStatus}>

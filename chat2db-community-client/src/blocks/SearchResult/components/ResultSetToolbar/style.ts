@@ -41,7 +41,7 @@ export const useStyles = createStyles(({ css, token }) => {
         color: ${token.colorText};
       }
     `,
-    compactColumns: css`
+    toolbarCheckbox: css`
       margin-inline-start: 4px;
       white-space: nowrap;
       color: ${token.colorTextSecondary};

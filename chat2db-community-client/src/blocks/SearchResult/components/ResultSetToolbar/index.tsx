@@ -63,10 +63,13 @@ const ResultSetToolbar = (props: IProps) => {
     hasNextPage: resultData.hasNextPage,
   });
   const zoerBoundInfo = useZoerStore((s) => s.zoerBoundInfo);
-  const { dataTableSettings, updateDataTableSettings } = useGlobalStore((state) => ({
-    dataTableSettings: state.dataTableSettings,
-    updateDataTableSettings: state.updateDataTableSettings,
-  }));
+  const { dataTableSettings, updateDataTableSettings, tableDDLTriggerMode, setTableDDLTriggerMode } =
+    useGlobalStore((state) => ({
+      dataTableSettings: state.dataTableSettings,
+      updateDataTableSettings: state.updateDataTableSettings,
+      tableDDLTriggerMode: state.editorSettings.tableDDLTriggerMode,
+      setTableDDLTriggerMode: state.setTableDDLTriggerMode,
+    }));
 
   const showCreateChart = useMemo(() => !zoerBoundInfo, [zoerBoundInfo]);
 
@@ -246,13 +249,20 @@ const ResultSetToolbar = (props: IProps) => {
           icon={Columns3Cog}
         />
         <Checkbox
-          className={styles.compactColumns}
+          className={styles.toolbarCheckbox}
           checked={dataTableSettings.compactColumns ?? false}
           onChange={(event) =>
             updateDataTableSettings({ ...dataTableSettings, compactColumns: event.target.checked })
           }
         >
           {i18n('common.text.compactColumns')}
+        </Checkbox>
+        <Checkbox
+          className={styles.toolbarCheckbox}
+          checked={tableDDLTriggerMode === 'click'}
+          onChange={(event) => setTableDDLTriggerMode(event.target.checked ? 'click' : 'hover')}
+        >
+          {i18n('monaco.tableDDLTriggerMode.disableHover')}
         </Checkbox>
       </div>
       <div className={styles.toolBarRight}>

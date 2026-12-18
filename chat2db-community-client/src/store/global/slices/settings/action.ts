@@ -65,6 +65,8 @@ export interface SettingsAction {
   queryAppConfig: () => void;
   // ====================== EditorSettings ======================
   updateEditorSettings: (editorSettings: EditorSettings) => void;
+  /** Change the table DDL trigger without updating the active editor theme. */
+  setTableDDLTriggerMode: (mode: NonNullable<EditorSettings['tableDDLTriggerMode']>) => void;
   getEditorTheme: (appearance: any) => EditorSettings['theme'];
   /**
    * RBI
@@ -191,6 +193,9 @@ export const createSettingsAction: StateCreator<GlobalStore, [['zustand/devtools
     set({
       editorSettings,
     });
+  },
+  setTableDDLTriggerMode: (tableDDLTriggerMode) => {
+    set((state) => ({ editorSettings: { ...state.editorSettings, tableDDLTriggerMode } }));
   },
   getEditorTheme: (appearance) => {
     const { lightTheme, darkTheme, darkDimmedTheme } = get().editorSettings;

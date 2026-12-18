@@ -38,6 +38,7 @@ import {
   getTreeNodeTypeByObjectType,
 } from '../../helper/databaseObjectTreeNode';
 import { treeConfig } from '@/blocks/NewTree/treeConfig';
+import { viewDDL } from '@/blocks/NewTree/functions/viewDDL';
 import {
   ContentDiffDenyReason,
   getContentDiffEligibility,
@@ -438,6 +439,13 @@ const SQLEditorWithOperation = forwardRef<ISQLEditorWithOperationRef, ISQLEditor
       case SQLOptType.VIEW_TABLE_DDL:
         void handleViewTableDDL(params);
         break;
+      case SQLOptType.SHOW_TABLE_DDL_MODAL: {
+        const tableNode = createTableTreeNode(contextTableIdentifier);
+        if (tableNode?.treeNodeType === TreeNodeType.TABLE) {
+          viewDDL(tableNode);
+        }
+        break;
+      }
       case SQLOptType.LOCATE_TABLE_IN_TREE:
         void handleLocateTableInTree(params);
         break;
@@ -1261,7 +1269,7 @@ const SQLEditorWithOperation = forwardRef<ISQLEditorWithOperationRef, ISQLEditor
             type={type}
             editorRef={sqlEditorRef}
             config={contextMenuInfo}
-            canEditTable={!!contextTableIdentifier}
+            contextObjectType={contextTableIdentifier?.objectType}
             sqlActionEnabled={sqlActionEnabled}
             contentDiffEnabled={enableContentDiffHints}
             onClick={handleAction}

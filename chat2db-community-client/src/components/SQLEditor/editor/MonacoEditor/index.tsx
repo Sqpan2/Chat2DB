@@ -879,6 +879,7 @@ const MonacoSQLEditor = forwardRef<MonacoEditorRef, MonacoSQLEditorProps>(
 
       const hoverDispose = editor.onMouseMove(handleHover);
       return () => {
+        handleHover.cancel();
         hoverDispose.dispose();
       };
     }, [isEditorReady, handleHover]);

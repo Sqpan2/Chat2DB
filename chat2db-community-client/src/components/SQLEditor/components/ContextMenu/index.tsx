@@ -3,6 +3,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { useStyles } from './style';
 import * as monaco from 'monaco-editor';
 import { MonacoEditorRef } from '../../editor/MonacoEditor';
+import type { EditorDatabaseObjectType } from '../../helper/tableIdentifier';
 import { SQLOptType, EditorType } from '../../type';
 import i18n, { en_US } from '@/i18n';
 import ShortcutMenuLabel from '@/components/ShortcutMenuLabel';
@@ -32,7 +33,7 @@ interface IProps {
   dbInfo?: { consoleId?: number | string };
   editorRef: React.MutableRefObject<MonacoEditorRef | null>;
   type?: EditorType;
-  canEditTable?: boolean;
+  contextObjectType?: EditorDatabaseObjectType;
   sqlActionEnabled?: boolean;
   contentDiffEnabled?: boolean;
   onCloseContextMenu: () => void;
@@ -63,7 +64,7 @@ const ContextMenu = memo((props: IProps) => {
     config,
     onClick,
     type,
-    canEditTable,
+    contextObjectType,
     sqlActionEnabled = true,
     contentDiffEnabled = false,
   } = props;
@@ -118,7 +119,12 @@ const ContextMenu = memo((props: IProps) => {
         return [...editMenus, ...contentDiffMenus];
       }
 
+      const tableDDLMenu: MenuEntry[] = contextObjectType === 'TABLE'
+        ? [createMenuItem(SQLOptType.SHOW_TABLE_DDL_MODAL, 'monaco.text.showDDL'), { isSeparator: true }]
+        : [];
+
       return [
+        ...tableDDLMenu,
         ...editMenus,
         createMenuItem(SQLOptType.PASTE_AS_SQL_IN_VALUES, 'monaco.text.pasteAsSqlInValues'),
         createMenuItem(SQLOptType.CASE_CONVERT, 'monaco.text.caseConvert', ShortcutAction.SqlCaseConvert),
@@ -129,7 +135,7 @@ const ContextMenu = memo((props: IProps) => {
         createMenuItem(SQLOptType.EXECUTE_SINGLE_SQL, 'setting.shortcut.sqlExecuteAtCursor', ShortcutAction.SqlExecuteAtCursor),
         createMenuItem(SQLOptType.EXECUTE_SHORTCUT_SQL, 'setting.shortcut.sqlExecuteCurrent', ShortcutAction.SqlExecuteCurrent),
         createMenuItem(SQLOptType.EXECUTE_SQL, 'setting.shortcut.sqlExecuteAll', ShortcutAction.SqlExecuteAll),
-        ...(canEditTable
+        ...(contextObjectType
           ? ([
               { isSeparator: true },
               createMenuItem(SQLOptType.EDIT_TABLE, 'workspace.menu.editTable'),
@@ -140,7 +146,7 @@ const ContextMenu = memo((props: IProps) => {
         ...contentDiffMenus,
       ];
     },
-    [type, canEditTable, dbInfo?.consoleId, sqlActionEnabled, contentDiffEnabled],
+    [type, contextObjectType, dbInfo?.consoleId, sqlActionEnabled, contentDiffEnabled],
   );
 
   const menusWithShortcuts = useMemo(
