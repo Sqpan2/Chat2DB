@@ -14,6 +14,7 @@ const handleDataDisplay = (params: {
   theme: Omit<Theme, 'prefixCls'>;
   canEdit?: boolean;
   compactColumns?: boolean;
+  compactColumnWidths?: ReadonlyMap<string, number>;
   visibility?: HeaderMetadataVisibility;
   hiddenFields?: ReadonlySet<string>;
   readOnlyFields?: ReadonlySet<string>;
@@ -31,8 +32,7 @@ const handleDataDisplay = (params: {
   return {
     CHAT2DB_COL_NUMBER: index,
     field,
-    width: compactColumns ? COMPACT_COLUMN_WIDTH : 'auto',
-    disableColumnResize: compactColumns,
+    width: compactColumns ? params.compactColumnWidths?.get(field) ?? COMPACT_COLUMN_WIDTH : 'auto',
     hide: hiddenFields?.has(field) ?? false,
     title: '',
     headerCustomRender: (args: { rect?: { width?: number } }) =>
@@ -192,6 +192,7 @@ export const buildResultColumns = (params: {
   data: IManageResultData;
   theme: Omit<Theme, 'prefixCls'>;
   compactColumns?: boolean;
+  compactColumnWidths?: ReadonlyMap<string, number>;
   visibility?: HeaderMetadataVisibility;
   hiddenFields?: ReadonlySet<string>;
   readOnlyFields?: ReadonlySet<string>;
@@ -205,6 +206,7 @@ export const buildResultColumns = (params: {
         theme,
         canEdit: data.canEdit,
         compactColumns: params.compactColumns,
+        compactColumnWidths: params.compactColumnWidths,
         visibility,
         hiddenFields,
         readOnlyFields,

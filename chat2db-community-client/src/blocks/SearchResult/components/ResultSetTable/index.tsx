@@ -116,16 +116,18 @@ const ResultSetTable = forwardRef((props: IProps, ref: ForwardedRef<ResultSetTab
     compactColumns: state.dataTableSettings.compactColumns ?? false,
   }));
   const widthMode = compactColumns ? 'standard' : 'autoWidth';
-  const resizedWidths = useRef(new Map<string, number>());
+  const normalWidths = useRef(new Map<string, number>());
+  const compactWidths = useRef(new Map<string, number>());
 
-  // CanvasTable applies options only on mount. Switch modes before its updateColumns effect,
-  // then restore the user's widths after VTable has measured the normal columns again.
-  useLayoutEffect(() => {
-    if (!tableInstance || tableInstance.widthMode === widthMode) return;
-    if (compactColumns) saveResizedColumnWidths(tableInstance, resizedWidths.current);
-    tableInstance.widthMode = widthMode;
-    tableInstance.clearColWidthCache();
-  }, [compactColumns, tableInstance, widthMode]);
+  // Remember compact widths by field before a column move or visibility change can shift its index.
+  useEffect(() => {
+    if (!tableInstance || !compactColumns) return;
+    const eventId = tableInstance.on('resize_column_end', ({ col, colWidths }) => {
+      const field = getResultFieldAtTableColumn(tableInstance, col);
+      if (field) compactWidths.current.set(field, colWidths[col]);
+    });
+    return () => tableInstance.off(eventId);
+  }, [compactColumns, tableInstance]);
 
   const columnVisibilityOptions = useMemo<ResultColumnVisibilityOption[]>(
     () =>
@@ -214,6 +216,7 @@ const ResultSetTable = forwardRef((props: IProps, ref: ForwardedRef<ResultSetTab
       theme,
       visibility: { showFieldType, showFieldComment },
       compactColumns,
+      compactColumnWidths: compactWidths.current,
       hiddenFields: hiddenColumnFields,
       readOnlyFields: new Set(frozenColumnFields),
     });
@@ -231,9 +234,24 @@ const ResultSetTable = forwardRef((props: IProps, ref: ForwardedRef<ResultSetTab
     hiddenColumnFields,
   ]);
 
+  // Clear VTable's index-based overrides before CanvasTable applies the new column definitions.
+  // Normal columns need to be measured before their manual widths can be restored.
+  useLayoutEffect(() => {
+    if (!tableInstance) return;
+    const resizedColumns = tableInstance.internalProps._widthResizedColMap;
+    if (tableInstance.widthMode === widthMode && !(compactColumns && resizedColumns.size)) return;
+    if (tableInstance.widthMode === 'autoWidth') {
+      saveResizedColumnWidths(tableInstance, normalWidths.current);
+    } else {
+      resizedColumns.clear();
+    }
+    tableInstance.widthMode = widthMode;
+    tableInstance.clearColWidthCache();
+  }, [columns, compactColumns, tableInstance, widthMode]);
+
   useEffect(() => {
-    if (!tableInstance || compactColumns || !resizedWidths.current.size) return;
-    restoreResizedColumnWidths(tableInstance, resizedWidths.current);
+    if (!tableInstance || compactColumns || !normalWidths.current.size) return;
+    restoreResizedColumnWidths(tableInstance, normalWidths.current);
   }, [columns, compactColumns, tableInstance]);
 
   const records = useMemo(() => buildResultRecords(resultData), [resultData]);
